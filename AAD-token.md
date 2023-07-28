@@ -106,6 +106,34 @@ Decoded content:
 
 This VM is not AAD joined, only Office apps are using this account. Then refresh_token must come from somewhere.
 
+After some debugging and tracing i found out those requests came from a process named BackgroundTaskHost.exe started with this command line `"C:\WINDOWS\system32\BackgroundTaskHost.exe" -ServerName:BackgroundTaskHost.WebAccountProvider`.
+Most of the job is done by `C:\Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AAD.core.dll` but we will talk more about it later.
+
+Those requests are only emitted when I start an application like winword.exe or excel.exe. The process wants to get some access_token from a refresh_token but unfortunately this one is expired so it retries every time.
+
+I spent some time tracing winword.exe. The BackgroundTaskHost.exe is start right in this callstack:
+
+      00000033CECFEC58 00007FFA0CFA09EC 00007FFA0CFA7BFB 300  System windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent+38B
+      00000033CECFEF58 00007FFA0CF9E8D6 00007FFA0CFA09EC A0   System windows.security.authentication.web.core.private: long __cdecl Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::DoClientHeavyWork(void)+67C
+      00000033CECFEFF8 00007FFA0CFCF373 00007FFA0CF9E8D6 90   System windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::DoWork+86
+      00000033CECFF088 00007FFA0CFCFE29 00007FFA0CFCF373 30   System windows.security.authentication.web.core.??$?RV?$CMarshaledInterfaceResult@UIWebTokenRequestResult@Core@Web@Authentication@Security@Windows@@@Internal@Windows@@@<lambda_61d67db8f544e462467cca7e2ca25af9>@@QEAA?A_PW4AsyncStage@Internal@Windows@@JAEAV?$CMarshaledInterfaceResult@UIWebTokenRequestRes
+      00000033CECFF0B8 00007FFA0CFB81B4 00007FFA0CFCFE29 70   System windows.security.authentication.web.core.public: virtual long __cdecl Windows::Internal::COperationLambdaVar<1, class <lambda_61d67db8f544e462467cca7e2ca25af9>, class Windows::Internal::CMarshaledInterfaceResult<struct Windows::Security::Authentication::Web::Core::IWebTokenRequestResult>>::Run(e
+      00000033CECFF128 00007FFA2D1883A7 00007FFA0CFB81B4 70   System windows.security.authentication.web.core.Windows::Internal::AsyncOperation<Windows::Foundation::IAsyncOperation<Windows::Security::Authentication::Web::Core::WebTokenRequestResult *>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Security::Authentication::Web::Core::WebTokenReques
+      00000033CECFF198 00007FFA0CFC5A40 00007FFA2D1883A7 40   System shcore.SHTaskPoolQueueTask+227
+      00000033CECFF1D8 00007FFA0CFB84A1 00007FFA0CFC5A40 C0   System windows.security.authentication.web.core.Windows::Internal::AsyncOperation<Windows::Foundation::IAsyncOperation<Windows::Security::Authentication::Web::Core::WebTokenRequestResult *>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Security::Authentication::Web::Core::WebTokenReques
+      00000033CECFF298 00007FFA0CF87BBF 00007FFA0CFB84A1 40   System windows.security.authentication.web.core.Microsoft::WRL::AsyncBase<Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Security::Authentication::Web::Core::WebTokenRequestResult *>,Microsoft::WRL::Details::Nil,1,Microsoft::WRL::AsyncOptions<-1,0,&GUID_CAUSALITY_WINDOWS_PLATFORM_ID,2> >
+      00000033CECFF2D8 00007FFA0CFCF7BC 00007FFA0CF87BBF 40   System windows.security.authentication.web.core.Windows::Internal::MakeAsyncHelper<Windows::Foundation::IAsyncOperation<Windows::Security::Authentication::Web::Core::WebTokenRequestResult *>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Security::Authentication::Web::Core::WebTokenReque
+      00000033CECFF318 00007FFA0CF92943 00007FFA0CFCF7BC 470  System windows.security.authentication.web.core.long __cdecl Windows::Internal::MakeStagedAsyncOperation<class Windows::Internal::CMarshaledInterfaceResult<struct Windows::Security::Authentication::Web::Core::IWebTokenRequestResult>, class Windows::Security::Authentication::Web::Core::WebTokenRequestRe
+      00000033CECFF788 00007FFA0CFBE29D 00007FFA0CF92943 150  System windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CWebAuthenticationCoreManager::GetTokenSilentlyAsync+4C3
+      00000033CECFF8D8 00007FFA0CFCEC9A 00007FFA0CFBE29D 90   System windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CCoreFindAllAccountsOperation::DoWork+2DD
+      00000033CECFF968 00007FFA0CFCFE59 00007FFA0CFCEC9A 30   System windows.security.authentication.web.core.??$?RV?$CMarshaledInterfaceResult@UIFindAllAccountsResult@Core@Web@Authentication@Security@Windows@@@Internal@Windows@@@<lambda_af9c0611c209d8108abc0f1f3f243782>@@QEAA?A_PW4AsyncStage@Internal@Windows@@JAEAV?$CMarshaledInterfaceResult@UIFindAllAccountsRes
+      00000033CECFF998 00007FFA0CFB7D24 00007FFA0CFCFE59 70   System windows.security.authentication.web.core.public: virtual long __cdecl Windows::Internal::COperationLambdaVar<1, class <lambda_af9c0611c209d8108abc0f1f3f243782>, class Windows::Internal::CMarshaledInterfaceResult<struct Windows::Security::Authentication::Web::Core::IFindAllAccountsResult>>::Run(e
+      00000033CECFFA08 00007FFA2D1892BA 00007FFA0CFB7D24 2A0  System windows.security.authentication.web.core.Windows::Internal::AsyncOperation<Windows::Foundation::IAsyncOperation<Windows::Security::Authentication::Web::Core::FindAllAccountsResult *>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Security::Authentication::Web::Core::FindAllAccount
+      00000033CECFFCA8 00007FFA2D188126 00007FFA2D1892BA 40   System shcore.private: void __cdecl WorkThreadManager::CThread::ThreadProc(void)+26A
+      00000033CECFFCE8 00007FFA2D187F31 00007FFA2D188126 30   System shcore.private: static class wil::unique_any_t<class wil::details::unique_storage<struct wil::details::resource_policy<struct HINSTANCE__*, int (__cdecl *)(struct HINSTANCE__*), &int __cdecl FreeLibrary(struct HINSTANCE__*), struct wistd::integral_constant<unsig
+      00000033CECFFD18 00007FFA2BDF26AD 00007FFA2D187F31 30   System shcore.private: static unsigned long __cdecl <lambda_9844335fc14345151eefcc3593dd6895>::<lambda_invoker_cdecl>(void *)+11
+      00000033CECFFD48 00007FFA2D32AA68 00007FFA2BDF26AD 80   System kernel32.BaseThreadInitThunk+1D
+      00000033CECFFDC8 0000000000000000 00007FFA2D32AA68      User   ntdll.RtlUserThreadStart+28
 
 
 # Windbg preview bundle
