@@ -1130,6 +1130,16 @@ To debug this process i suggest this method:
 3.1 The HTTP timeout used by runtimeborker and its HTPP lib is quite slow, so again, be fast!
 
 
+Now the real question is, how the sent token is actually signed. The header is
+```
+$ echo -n eyJrZGZfdmVyIjoyLCJjdHgiOiJqSXNSWEtmeFhBbkpURTZESVF2enhwdXV0R0x2V0JwZyIsImFsZyI6IkhTMjU2In0= | base64 -d
+{"kdf_ver":2,"ctx":"jIsRXKfxXAnJTE6DIQvzxpuutGLvWBpg","alg":"HS256"
+```
+
+HS256 means it's HMAC-SHA256. So where does the key come from and how AAD knows it too?
+Well lets dive into aad.core.dll
+
+
 ```
 bm aAD_Core!CryptUtil::SHA256
 bm AAD_Core!StringUtility::Base64Decode
@@ -1690,6 +1700,375 @@ user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ cat mbdpapi |  hexdump -ve '
 user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ pypykatz dpapi blob 24fbda5e-5dba-4444-8f7e-4659bfcaa8e7_mkey.json  01000000d08c9ddf0115d1118c7a00c04fc297eb010000005edafb24ba5d44448f7e4659bfcaa8e7000000000200000000001066000000010000200000008af297b3b06a7fb1910d8c8c18d9f94c7cf1557d56e4897be09934793fb66a42000000000e80000000020000200000008f677e9cf6a406733d4f277848f63bf72ba1b44b173096321619222697c8b74330000000b0c82ec80749820d385dba2b6751ab8dbed6817dd03eef1e0707dbd02f40c83d364680bf241c9bea515ad3e534432086400000003874e2651a6c2040cb985b6c10bb274f111fadafa64f185102b9d8b1fb112b46365e15d9cdf770d5dfbcdbffd21bbc6165c39de805debfac979d0e4be5a6a9e9
 HEX: 4d7d4c06f6ef104f5785aecc17e97763e0d6234b5042aee18d0d54052fce81ca
 ```
+
+
+# Stored AAD.Broker plugin token
+
+Base64 encoded. Header `3-1` or `3-0`
+```
+C:\Users\admin\AppData\Local\Packages\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\LocalState\u_55vbf0cmtf27gg0e2m3irpl3\p_g7m2ag339emk5tr0k5uuafh1
+3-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
+```
+
+```
+void __fastcall Packer::V3::Unpack(const wchar_t *Str1, int *a2, struct SecureBuffer *a3)
+{
+  struct SecureBuffer *v3; // rdi
+  int *v4; // r14
+  const wchar_t *v5; // rsi
+  wchar_t v6; // bx
+  const struct _GUID *v7; // r8
+  const struct DebugContext *v8; // rax
+  __int64 v9; // r8
+  __int64 v10; // r9
+  const struct DebugContext *v11; // rax
+  __int64 v12; // r8
+  __int64 v13; // r9
+  char v14; // [rsp+38h] [rbp-90h]
+  char v15; // [rsp+60h] [rbp-68h]
+  __int128 v16; // [rsp+88h] [rbp-40h]
+  __int64 v17; // [rsp+98h] [rbp-30h]
+
+  v3 = a3;
+  v4 = a2;
+  v5 = Str1;
+  if ( wcsncmp(Str1, L"3-1", 3ui64) && wcsncmp(v5, L"3-0", 3ui64) )
+  {
+    v11 = (const struct DebugContext *)DebugContext::DebugContext(
+                                         (DebugContext *)&v16,
+                                         L"onecoreuap\\ds\\ext\\aad\\lib\\sharedrt\\Packer.cpp",
+                                         33,
+                                         L"Packer::V3::Unpack");
+    Exception::Exception((Exception *)&v14, v11, 0xCAA40001);
+    CxxThrowException_0(&v14, &TI1_AVException__, v12, v13);
+  }
+  v6 = v5[2];
+  _mm_storeu_si128((__m128i *)&v16, (__m128i)0i64);
+  v17 = 0i64;
+  Packer::Base64Decode(v5 + 3, v3);
+  if ( v6 == '0' )
+    Packer::HashUnprotect(v3, (struct SecureBuffer *)&v16);
+  else
+    ProtectData::Unprotect(
+      *(const unsigned __int8 **)v3,
+      *((_DWORD *)v3 + 2) - *(unsigned __int64 *)v3,
+      v7,
+      (struct SecureBuffer *)&v16);
+  Packer::Uncompress((const struct SecureBuffer *)&v16, v3);
+  if ( *((_QWORD *)v3 + 1) - *(_QWORD *)v3 < 4ui64 )
+  {
+    v8 = (const struct DebugContext *)DebugContext::DebugContext(
+                                        (DebugContext *)&v14,
+                                        L"onecoreuap\\ds\\ext\\aad\\lib\\sharedrt\\Packer.cpp",
+                                        64,
+                                        L"Packer::V3::Unpack");
+    Exception::Exception((Exception *)&v15, v8, 0xCAA40001);
+    CxxThrowException_0(&v15, &TI1_AVException__, v9, v10);
+  }
+  *v4 = **(_DWORD **)v3;
+  if ( (_QWORD)v16 )
+    operator delete((void *)v16);
+}
+```
+
+```
+// positive sp value has been detected, the output may be wrong!
+void __fastcall Packer::HashUnprotect(const struct SecureBuffer *a1, struct SecureBuffer *a2)
+{
+  struct SecureBuffer *v2; // r15
+  const struct SecureBuffer *v3; // r14
+  __int64 v4; // rbx
+  __int64 v5; // rdi
+  int v6; // eax
+  size_t v7; // rbx
+  void *v8; // r13
+  __int64 v9; // rbx
+  __int64 v10; // rsi
+  __int64 v11; // r12
+  __int64 v12; // r14
+  __int64 v13; // rdx
+  const struct DebugContext *v14; // rax
+  __int64 v15; // r8
+  __int64 v16; // r9
+  const struct DebugContext *v17; // rax
+  __int64 v18; // r8
+  __int64 v19; // r9
+  size_t v20; // [rsp+8h] [rbp-F8h]
+  __int64 v21; // [rsp+10h] [rbp-F0h]
+  __int64 v22; // [rsp+38h] [rbp-C8h]
+  char v23; // [rsp+88h] [rbp-78h]
+  char v24; // [rsp+A0h] [rbp-60h]
+  __int64 v25; // [rsp+130h] [rbp+30h]
+  unsigned int v26; // [rsp+138h] [rbp+38h]
+  __int128 v27; // [rsp+140h] [rbp+40h]
+  __int64 v28; // [rsp+150h] [rbp+50h]
+
+  v2 = a2;
+  v3 = a1;
+  v4 = Windows::Security::Cryptography::Core::HashAlgorithmNames::Sha1::get();
+  v5 = Windows::Security::Cryptography::Core::HashAlgorithmProvider::OpenAlgorithm(v4);
+  WindowsDeleteString_0(v4);
+  _mm_storeu_si128((__m128i *)&v27, (__m128i)0i64);
+  v28 = 0i64;
+  v6 = (*(__int64 (__fastcall **)(__int64))(*(_QWORD *)v5 + 56i64))(v5);
+  if ( v6 < 0 )
+  {
+    __abi_WinRTraiseException(v6);
+    __debugbreak();
+    goto LABEL_16;
+  }
+  v7 = (signed int)v26;
+  if ( *((_QWORD *)v3 + 1) - *(_QWORD *)v3 <= (unsigned __int64)v26 )
+  {
+LABEL_16:
+    v17 = (const struct DebugContext *)DebugContext::DebugContext(
+                                         (DebugContext *)&v23,
+                                         L"onecoreuap\\ds\\ext\\aad\\lib\\sharedrt\\Packer.WinRT.cpp",
+                                         46,
+                                         L"Packer::HashUnprotect");
+    Exception::Exception((Exception *)&v22, v17, 0xCAA40001);
+    CxxThrowException_0(&v22, &TI1_AVException__, v18, v19);
+  }
+  std::vector<unsigned char,std::allocator<unsigned char>>::_Insert<unsigned char const *>(
+    &v27,
+    0i64,
+    &Packer::s_EntropyGUID,
+    L"TB cache");
+  v20 = v7;
+  std::vector<unsigned char,std::allocator<unsigned char>>::_Insert<unsigned char const *>(
+    &v27,
+    *((_QWORD *)&v27 + 1),
+    *(_QWORD *)v3,
+    *((_QWORD *)v3 + 1) - v7);
+  v8 = (void *)v27;
+  Platform::ArrayReference<unsigned char,1>::Init(&v24, v27, *((_QWORD *)&v27 + 1) - v27);
+  v9 = Windows::Security::Cryptography::CryptographicBuffer::CreateFromByteArray(&v24);
+  v25 = 0i64;
+  v10 = Windows::Storage::IStorageFile::OpenAsync(v5, v9);
+  v25 = 0i64;
+  Windows::Security::Cryptography::CryptographicBuffer::CopyToByteArray(v10, &v25);
+  v11 = *((_QWORD *)v3 + 1);
+  v21 = *(_QWORD *)v3;
+  v12 = v25;
+  if ( memcmp_0(*(const void **)(v25 + 80), (const void *)(v11 - v20), v20) )
+  {
+    v14 = (const struct DebugContext *)DebugContext::DebugContext(
+                                         (DebugContext *)&v23,
+                                         L"onecoreuap\\ds\\ext\\aad\\lib\\sharedrt\\Packer.WinRT.cpp",
+                                         59,
+                                         L"Packer::HashUnprotect");
+    Exception::Exception((Exception *)&v22, v14, 0xCAA40001);
+    CxxThrowException_0(&v22, &TI1_AVException__, v15, v16);
+  }
+  v13 = *(_QWORD *)v2;
+  *((_QWORD *)v2 + 1) = *(_QWORD *)v2;
+  std::vector<unsigned char,std::allocator<unsigned char>>::_Insert<unsigned char const *>(v2, v13, v21, v11 - v20);
+  if ( v12 )
+    (*(void (__fastcall **)(__int64))(*(_QWORD *)v12 + 16i64))(v12);
+  if ( v10 )
+    (*(void (__fastcall **)(__int64))(*(_QWORD *)v10 + 16i64))(v10);
+  if ( v9 )
+    (*(void (__fastcall **)(__int64))(*(_QWORD *)v9 + 16i64))(v9);
+  if ( v8 )
+    operator delete(v8);
+  (*(void (__fastcall **)(__int64))(*(_QWORD *)v5 + 16i64))(v5);
+}
+```
+
+
+Wrote a custom UWP app to decode it. Removed the first byte and got this error.
+```
+System.Exception: ASN1 bad tag value met. (Exception from HRESULT: 0x8009310B)
+   at System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw() + 0x21
+```
+
+
+Actually ASN1 shit..
+https://lapo.it/asn1js/
+
+```
+$ openssl asn1parse  -in t -inform der -i
+    0:d=0  hl=4 l=1944 cons: SEQUENCE
+    4:d=1  hl=2 l=   9 prim:  OBJECT            :pkcs7-envelopedData
+   15:d=1  hl=4 l=1929 cons:  cont [ 0 ]
+   19:d=2  hl=4 l=1925 cons:   SEQUENCE
+   23:d=3  hl=2 l=   1 prim:    INTEGER           :02
+   26:d=3  hl=4 l= 378 cons:    SET
+   30:d=4  hl=4 l= 374 cons:     cont [ 2 ]
+   34:d=5  hl=2 l=   1 prim:      INTEGER           :04
+   37:d=5  hl=4 l= 312 cons:      SEQUENCE
+   41:d=6  hl=4 l= 262 prim:       OCTET STRING      [HEX DUMP]:01000000D08C9DDF0115D1118C7A00C04FC297EB010000007746CFE36D17EE4EAD03AD23CA326A3200000000020000000000106600000001000020000000A4CB4418D08B0EE3405C0653967531D827F210589AEFD97E15928B1380EFFD77000000000E80000000020000200000007BD0D4CFA379E572CF3FF7389CC0F626E27FB616B5543783AC4176CDEF1BEBEF30000000E15456C28A4D7E77BAA7B29680E2A4D33D7E5D7FE81CD1B0E669D2156095959F649F3080765EAB0B3D1BCFDA554888E740000000F017F6CCFB3D250A9672BE975F89B3AC73B70FAF8E54B610D132E9C2F295301D6BF3EFF4AA8C50CF7BD3990B2EB0371AC7BD2839594F97262875377B84291BDE
+  307:d=6  hl=2 l=  44 cons:       SEQUENCE
+  309:d=7  hl=2 l=   9 prim:        OBJECT            :1.3.6.1.4.1.311.74.1
+  320:d=7  hl=2 l=  31 cons:        SEQUENCE
+  322:d=8  hl=2 l=  10 prim:         OBJECT            :1.3.6.1.4.1.311.74.1.8
+  334:d=8  hl=2 l=  17 cons:         SEQUENCE
+  336:d=9  hl=2 l=  15 cons:          SEQUENCE
+  338:d=10 hl=2 l=  13 cons:           SEQUENCE
+  340:d=11 hl=2 l=   5 prim:            UTF8STRING        :LOCAL
+  347:d=11 hl=2 l=   4 prim:            UTF8STRING        :user
+  353:d=5  hl=2 l=  11 cons:      SEQUENCE
+  355:d=6  hl=2 l=   9 prim:       OBJECT            :id-aes256-wrap
+  366:d=5  hl=2 l=  40 prim:      OCTET STRING      [HEX DUMP]:373B17BB271D28FEC383AC34795BDD1FE80697653F5C4595ADF37099DBCE1A645795A6DF67143CF9
+  408:d=3  hl=4 l=1536 cons:    SEQUENCE
+  412:d=4  hl=2 l=   9 prim:     OBJECT            :pkcs7-data
+  423:d=4  hl=2 l=  30 cons:     SEQUENCE
+  425:d=5  hl=2 l=   9 prim:      OBJECT            :aes-256-gcm
+  436:d=5  hl=2 l=  17 cons:      SEQUENCE
+  438:d=6  hl=2 l=  12 prim:       OCTET STRING      [HEX DUMP]:F28D8CC51B81E2F8E1CAE425
+  452:d=6  hl=2 l=   1 prim:       INTEGER           :10
+  455:d=4  hl=4 l=1489 prim:     cont [ 0 ]
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$
+
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ pypykatz dpapi describe blob fuckasn1
+== DPAPI_BLOB ==
+version: 1
+credential_guid: b'\xd0\x8c\x9d\xdf\x01\x15\xd1\x11\x8cz\x00\xc0O\xc2\x97\xeb'
+masterkey_version: 1
+masterkey_guid: e3cf4677-176d-4eee-ad03-ad23ca326a32
+flags: FLAGS.0
+description_length: 2
+description: b'\x00\x00'
+crypto_algorithm: ALGORITHMS.CALG_AES_256
+crypto_algorithm_length: 256
+salt_length: 32
+salt: b"\xa4\xcbD\x18\xd0\x8b\x0e\xe3@\\\x06S\x96u1\xd8'\xf2\x10X\x9a\xef\xd9~\x15\x92\x8b\x13\x80\xef\xfdw"
+HMAC_key_length: 0
+HMAC_key: b''
+hash_algorithm: ALGORITHMS.CALG_SHA_512
+HMAC: b'{\xd0\xd4\xcf\xa3y\xe5r\xcf?\xf78\x9c\xc0\xf6&\xe2\x7f\xb6\x16\xb5T7\x83\xacAv\xcd\xef\x1b\xeb\xef'
+data_length: 48
+data: b'\xe1TV\xc2\x8aM~w\xba\xa7\xb2\x96\x80\xe2\xa4\xd3=~]\x7f\xe8\x1c\xd1\xb0\xe6i\xd2\x15`\x95\x95\x9fd\x9f0\x80v^\xab\x0b=\x1b\xcf\xdaUH\x88\xe7'
+signature_length: 64
+signature: b'\xf0\x17\xf6\xcc\xfb=%\n\x96r\xbe\x97_\x89\xb3\xacs\xb7\x0f\xaf\x8eT\xb6\x10\xd12\xe9\xc2\xf2\x950\x1dk\xf3\xef\xf4\xaa\x8cP\xcf{\xd3\x99\x0b.\xb07\x1a\xc7\xbd(9YO\x97&(u7{\x84)\x1b\xde'
+hash_algorithm_length: 512
+HMAC_length: 32
+to_sign: b"\x01\x00\x00\x00wF\xcf\xe3m\x17\xeeN\xad\x03\xad#\xca2j2\x00\x00\x00\x00\x02\x00\x00\x00\x00\x00\x10f\x00\x00\x00\x01\x00\x00 \x00\x00\x00\xa4\xcbD\x18\xd0\x8b\x0e\xe3@\\\x06S\x96u1\xd8'\xf2\x10X\x9a\xef\xd9~\x15\x92\x8b\x13\x80\xef\xfdw\x00\x00\x00\x00\x0e\x80\x00\x00\x00\x02\x00\x00 \x00\x00\x00{\xd0\xd4\xcf\xa3y\xe5r\xcf?\xf78\x9c\xc0\xf6&\xe2\x7f\xb6\x16\xb5T7\x83\xacAv\xcd\xef\x1b\xeb\xef0\x00\x00\x00\xe1TV\xc2\x8aM~w\xba\xa7\xb2\x96\x80\xe2\xa4\xd3=~]\x7f\xe8\x1c\xd1\xb0\xe6i\xd2\x15`\x95\x95\x9fd\x9f0\x80v^\xab\x0b=\x1b\xcf\xdaUH\x88\xe7"
+```
+
+```
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ pypykatz dpapi prekey password S-1-5-21-1165702034-2798065105-460694140-1000 'XXXX' -o admin_prekey.json
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$
+
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ pypykatz dpapi masterkey /mnt/c/Users/admin/AppData/Roaming/Microsoft/Protect/S-1-5-21-1165702034-2798065105-460694140-1000/e3cf4677-176d-4eee-ad03-ad23ca326a32 admin_prekey.json  -o e3cf4677-176d-4eee-ad03-ad23ca326a32_mkey.json
+
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ cat fuckasn1 |  hexdump -ve '1/1 "%02x"'
+01000000d08c9ddf0115d1118c7a00c04fc297eb010000007746cfe36d17ee4ead03ad23ca326a3200000000020000000000106600000001000020000000a4cb4418d08b0ee3405c0653967531d827f210589aefd97e15928b1380effd77000000000e80000000020000200000007bd0d4cfa379e572cf3ff7389cc0f626e27fb616b5543783ac4176cdef1bebef30000000e15456c28a4d7e77baa7b29680e2a4d33d7e5d7fe81cd1b0e669d2156095959f649f3080765eab0b3d1bcfda554888e740000000f017f6ccfb3d250a9672be975f89b3ac73b70faf8e54b610d132e9c2f295301d6bf3eff4aa8c50cf7bd3990b2eb0371ac7bd2839594f97262875377b84291bde
+
+user@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider$ pypykatz dpapi blob e3cf4677-176d-4eee-ad03-ad23ca326a32_mkey.json 01000000d08c9ddf0115d1118c7a00c04fc297eb010000007746cfe36d17ee4ead03ad23ca326a3200000000020000000000106600000001000020000000a4cb4418d08b0ee3405c0653967531d827f210589aefd97e15928b1380effd77000000000e80000000020000200000007bd0d4cfa379e572cf3ff7389cc0f626e27fb616b5543783ac4176cdef1bebef30000000e15456c28a4d7e77baa7b29680e2a4d33d7e5d7fe81cd1b0e669d2156095959f649f3080765eab0b3d1bcfda554888e740000000f017f6ccfb3d250a9672be975f89b3ac73b70faf8e54b610d132e9c2f295301d6bf3eff4aa8c50cf7bd3990b2eb0371ac7bd2839594f97262875377b84291bde
+HEX: 12639bbf2895c8dbacd2e2e5383240bd21e2eee8d39c7f5514082f87bb6dd562
+```
+
+```
+root@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider# https_proxy=http://192.168.129.1:8080 pip3 install pycryptodome
+root@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider# https_proxy=http://192.168.129.1:8080 pip3 install pycrypto
+```
+
+
+```
+
+0:004> g
+Breakpoint 3 hit
+BCrypt!BCryptImportKey:
+00007ff8`f7932ec0 488bc4          mov     rax,rsp
+0:004> kb
+ # RetAddr               : Args to Child                                                           : Call Site
+00 00007ff8`e34dc023     : 00000000`0000028e 00000000`00000000 00000242`d048a400 00000000`00000000 : BCrypt!BCryptImportKey
+01 00007ff8`e34daa8b     : 00000000`00000000 00000242`d048a400 00000242`d0492990 00000000`00000000 : mskeyprotect!CNG_AesKeyUnwrap+0x187
+02 00007ff8`e34dac6e     : 00000000`00000000 00000242`d0487320 00000242`d0492990 00007ff8`db1a62b0 : mskeyprotect!LocalUnprotect+0x2ab
+03 00007ff8`e34d70e9     : 00000242`d0487590 00000000`00000000 00000000`00000000 00000000`00000000 : mskeyprotect!SIDKeyProtKeyUnprotect+0x12a
+04 00007ff8`f6d41cd3     : 00000242`d04873b0 00000242`d048b6b0 00000242`d0492990 00000000`00000000 : mskeyprotect!MsKeyProtKeyUnprotect+0x269
+05 00007ff8`f6d429af     : 00000000`00000000 0000007d`0aaff910 00000000`00000000 00000000`00000000 : ncrypt!NCryptUnprotectKey+0xa3
+06 00007ff8`f6d42ee0     : 00000242`d0487530 00000242`d0487530 00000242`d040d1c0 00000000`00000000 : ncrypt!I_GetContentEncryptKey+0x103
+07 00007ff8`f6d43e93     : 0000007d`0aaffa20 00000000`00000000 00007ff8`db1a62b0 00000000`00000000 : ncrypt!I_OpenProtectedMessage+0xc0
+08 00007ff8`db155838     : 00000000`00000000 00000000`00000000 00000242`d0493750 00007ff8`00000000 : ncrypt!NCryptUnprotectSecret+0xe3
+09 00007ff8`db1557a2     : 00000242`d0507de8 00000000`00000002 00000000`00000000 00000000`0000079c : CryptoWinRT!Windows::Security::Cryptography::Core::CDataProtection_Unprotect+0x78 [onecore\ds\security\cryptoapi\ncrypt\winrt\lib\dataprotection.cpp @ 408] 
+0a 00007ff8`db153f26     : 00000242`d0507d20 00000000`00000000 00007ff8`db150000 00007ff8`f9c64374 : CryptoWinRT!Windows::Security::Cryptography::Core::CAsyncOperationUnprotect::DoWork+0x32 [onecore\ds\security\cryptoapi\ncrypt\winrt\lib\dataprotection.cpp @ 170] 
+0b 00007ff8`f9c7fce3     : 00007ff8`db150000 00000242`d04812c0 00000000`00000000 00000000`00000000 : CryptoWinRT!Windows::Security::Cryptography::Internal::CAsyncOperationBase<Windows::Foundation::IAsyncOperation<Windows::Storage::Streams::IBuffer *>,Windows::Foundation::IAsyncOperationCompletedHandler<Windows::Storage::Streams::IBuffer *>,Microsoft::WRL::AsyncOptions<-1,0,&GUID_CAUSALITY_WINDOWS_PLATFORM_ID,2> >::DoWorkStub+0x86 [onecore\ds\security\cryptoapi\ncrypt\winrt\lib\AsyncOperationBase.h @ 502] 
+0c 00007ff8`f9c631ba     : 00000000`00000000 00000242`d0507d20 00007ff8`db153ea0 00000000`00000000 : ntdll!RtlpTpWorkCallback+0x173
+0d 00007ff8`f8cc7614     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!TppWorkerThread+0x68a
+0e 00007ff8`f9c626b1     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : KERNEL32!BaseThreadInitThunk+0x14
+0f 00000000`00000000     : 00000000`00000000 00000000`00000000 00000000`00000000 00000000`00000000 : ntdll!RtlUserThreadStart+0x21
+
+0:004> dq @rsp+28
+0000007d`0aaff630  00000000`00000000 0000007d`00000000
+0000007d`0aaff640  00000242`d04938c0 00007ff8`00000028
+0000007d`0aaff650  00000000`00000000 00000000`00000000
+0000007d`0aaff660  0000007d`00000000 00000000`00000000
+0000007d`0aaff670  00000242`d045dc70 00000242`d04938c0
+0000007d`0aaff680  00007ff8`db1a62b0 00001747`80346ebf
+0000007d`0aaff690  00007ff8`db1a62b0 00000000`00000020
+0000007d`0aaff6a0  0000007d`0aaff790 0000007d`0aaff808
+0:004> db 00000242`d04938c0  l 28
+00000242`d04938c0  37 3b 17 bb 27 1d 28 fe-c3 83 ac 34 79 5b dd 1f  7;..'.(....4y[..
+00000242`d04938d0  e8 06 97 65 3f 5c 45 95-ad f3 70 99 db ce 1a 64  ...e?\E...p....d
+00000242`d04938e0  57 95 a6 df 67 14 3c f9                          W...g.<.
+
+cette merde
+373B17BB271D28FEC383AC34795BDD1FE80697653F5C4595ADF37099DBCE1A645795A6DF67143CF9
+
+Rfc3565KeyWrapBlob
+id-aes256-wrap
+
+root@wrk:/mnt/c/Users/admin/wrk/WebAccountProvider# https_proxy=http://192.168.129.1:8080 pip3 install aes-keywrap
+>>> from aes_keywrap import aes_unwrap_key
+>>> key=bytes.fromhex('12639bbf2895c8dbacd2e2e5383240bd21e2eee8d39c7f5514082f87bb6dd562')
+>>> cipher=bytes.fromhex('373B17BB271D28FEC383AC34795BDD1FE80697653F5C4595ADF37099DBCE1A645795A6DF67143CF9')
+>>> aes_unwrap_key(key,cipher)
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+  File "/usr/local/lib/python3.10/dist-packages/aes_keywrap.py", line 32, in aes_unwrap_key
+    key, key_iv = aes_unwrap_key_and_iv(kek, wrapped)
+  File "/usr/local/lib/python3.10/dist-packages/aes_keywrap.py", line 15, in aes_unwrap_key_and_iv
+    R = [None]+[wrapped[i*8:i*8+8] for i in range(1, n+1)]
+TypeError: 'float' object cannot be interpreted as an integer
+>>>
+
+zzz
+https://cryptography.io/en/latest/hazmat/primitives/keywrap/
+
+
+>>> from cryptography.hazmat.primitives.keywrap import aes_key_unwrap, aes_key_wrap
+>>> key=bytes.fromhex('12639bbf2895c8dbacd2e2e5383240bd21e2eee8d39c7f5514082f87bb6dd562')
+>>> cipher=bytes.fromhex('373B17BB271D28FEC383AC34795BDD1FE80697653F5C4595ADF37099DBCE1A645795A6DF67143CF9')
+le>
+TypeError: aes_key_unwrap() missing 2 required positional arguments: 'wrapping_key' and 'wrapped_key'
+>>> aes_key_unwrap(key, cipher)
+b'\xfdm\xad\xedr\xf7\xa2\xf4\xdc\x90u\x7fN5\x9f\xb0\x16\xd7\x0bW\xf7\x9d\x13\xdaG\xcd\xd87\xe3\xea\x1d\x88'
+>>>
+
+>>> f=open("todecrypt", 'rb')
+>>> data=f.read()
+>>> f.close()
+>>> from Cryptodome.Cipher import AES
+>>> todecrypt = data[:-16]
+>>> iv=bytes.fromhex('F28D8CC51B81E2F8E1CAE425')
+>>> cipher = AES.new(key, AES.MODE_GCM, iv)
+>>>
+>>> out=cipher.decrypt(todecrypt)
+>>> out
+b'\xe3\x07\x00\x00x\xda\x95U\xd9\x8e\xec\xc6\r\x1d\xc3\xc9\x07$\xdf`\x04\x06\x06\x9a\x91J{\x9e\xa2]-\xb5\xf6\x96\xba[/\x82\xf6Vk\xdf\x97 ?\xe3/u\xcf\xbd\xbe\x80\x1f\x1d\x02$\x01\xd6)\x92U \x0e\xff\xf1\xf6\xf6\xf6\xebK\x1f\xd3\xd4\x8d\xff\xfe\xfc\xac\xda\xbch>\xea"\x1e\xda\xb1\xcd\xa6\xb6\xa9\x8a&\xfd\x88\xdb\xfa\xf3\xa5u\xdb\xfc\xeb\x85\xfd/ (\x92@B\x00\xc1h\x86B\x18\x9cd\x10\x15R\x11\x14\xa3I\x040\x04\xc3#"\xfa\x9f\xf1B\xd6#\x14v\xdd\x06\xadi\xf4\xca\xad\xfd\xc8\xfa\xc10\xfc\x07;\xb4e:\x98\xd5\xfc*\xf8\xf9\xd7R\xbe\xfd!?}\xe9O\xbf\xfd\xed\xed\r\xfe`\x9c\x95Q\x02\xdfq)\xb9)\x05\xaek\x99\xe5\xbc\x99\xb2\x86\xf4\xca\xe3\xb1G\x07C\xd3L\xd1.<\xd8-\xf7\n\xc6\x91\x91\x98\x0f&gX\xe6\x9b\xf0\x10\xc4\x9f\x19\xd43HkH\x92\\\xc9\xc9k\xba\x0cL\xce\x8f\xc1j1\xb4I\xcdN\xe0a\'\xeb9\xa9\\\xd99\n\xd1\x98\xa3z\x05\x11p\xb0+\xea\n\xa1>\xe9\xe9\x85\xbeCaY\xb6r\x0c1\x04\xebS\x04\xb7.C\x15\x98\x1bc\x84&\xa3\xcf"\xc4j\xbb\x9e\x04\x96\xb8\x18\xba\xc2\x0eCm\xe4"I\xae\x0eu;\x17c\xe5\x08\xee*\x8fr\xda\xb1\x17\xddQ.\xb0\xac\xb5Y\x7fF\xbd[b\x91M\xe4\xce\xa5Sl0\x98\x96\xc0y\xechxG\x82mHc)Z\x93\x1bV]m\xa0\xd6\xf1\xbe\x9fG|\xd3*"</\x85z\xc7H?\t\x02\x91\x93\xc3\xb5n\x95\x1b"\x1c\xb8f\x96*\xda\xa8\x0eUn\x9e\xddf7l\xc4a\xf9\xfe,\xc4\x89\xb1\x94p\xd8\x1e\x9d\x10\xc8\x90(\'\xd7\x9eR\xef\x04\xb9\xa0\xe5*\xe4s\xb6@\xe3\x04\xf6\x81\xa9\x89\xf3.\x10\xd7\xa9\x81\xb5\x92\xad\xa6s\xff4\xa7Q_R\xb2\tN\x92d\x1aau\xeb\xabA3u\xb90%i\xb6\x93\xbd\xbd\xed\xb8E\t\x0e\xb0p8\xd4#:g/|\xa7Dbu\xe6C\xbc\xa5\x14w\xd0\x11Q\x98\x11@\xa6)\\\xda\xa2\xaf\xcd\xaec\x9aStK&\xd837}\x9d\xa8\xcc*6 "\x95\xba\x11\xe9\x92\x95^-:\xad\xe5p\xce\xa2gDT\x8f\x9b/\xd8\x04\x9d\xe4y?\xeb\xfb\xa3\xaf\xe8\x8b\xdbfgEF7\x06\x97<\xd20<\xe10<\xf4v\xa5\xc7"\x19\x8eR\xe4\xd8\xa2K2\xdd\xaar\x9f\x8b&\xf6N\x98v\x9c\xc1\xfaz\x8fZd\x06\x07\xe6\x91\xf5c\x94\x89D\xb4r\xd6\xe2\x14:\x01\x8c\xc8\xcb\x0c@\x87S0\x9cd\xcd/B\xeeR\x89\xe4\xad2|F}D\xfe\x88w\xe4|\xef\x13\xa3\xbf \xc1\xeb\xdby\xdd\xb8\xeb\xd6\xe3\xf2,\xe1(T\xf3\x9a\xf6\xfah\xba\xb3\xb9E\x19\x93\x03\\T\xb8,\xb43\x9b:\xe9DU\x81\xddz\x1bp4\x07\x8c\xcc\xad\x94\xca\xf5\x82\xfb^\x0f\x8d\xcby.|\x17.au6\x15\x1a\xc7k\xfdy\xd7G=\xd8\xa79We\xb3\xb7\xecr<\x85\xf8\xe8p\xb21 8\xe4\xe0\xdd&\x99%3r\xf4\xb5\xc8c\'}\x84z\xf3\xe4:4\n\xe0\xa9:\x82\x84\xefKp"\xe7\x80\xbb\x92U\x16;\x10\xec\x9ad\xa9\x16v\xd0%\xdd1\xd6L?\t\xa8,\xc4~S\xb0\xde0\xa0\r/\x18Y\xbe\xcb\xf8\x85\xf2\xa4A<\xbb\xa3\xd3NRaN\x99Q\x8f\x93#`\'\xdb\x8f\xef\xfeL\x0e\xca>\x99\x15\x91\xc1}e\xcfV\x99\x80v\x12\xcdlo$G\xa6:\xcd\xa8\x99\xa4\x82\x05\xcb\x17\x0c|K\xa1\xfc\x86\x97\xb4\xe4_\x95\xd9=\x945\xbe\xd5\xfa\xc3\xc5@z2\x0b!\x8e\xdd\x9b\xdfsq\x01Q\xf9Vn\x87N\xd1\x06\xc9?\x1f\xa9\xcf\xa5\xea\x19:\x0f\xf4\x92\\Xs\xdd\x93\x8ab\xc2\xae?!\x8a\x1cY9\x1dP9\x14\xbe\x86\xf5\x99AP\x1c!Fafd\xb5\xdc\xb8\xb5C\xa5\x99\xdc\xf0c\xca\x86\x0b\xa3/,\x02\xf9\xab\xfe\xe4p\xcdS\x93\x92z\x8cIV\xca}o\xda\xeb\x90g\xa8ar\xae~\x1c\x87\xc7rA\x93O\xb0\xa36\x9e\x0b\x0e\xce?\n\xado5B\rX\x10\xab\xe2U\xb3\x1bp\xa5n\xd2\x8e\x12\xed\xc1M\xd5\xd62,\x89\xbc\x06\xe6\xa9\xc6,\x9f\x9b\x8d\x10\xe3;\xd7\x9c\xb1\xdd\xb3k\x9b\x9b\xa0lBg\xc5/\xf8/\xbe\xfa\xf9\xa5M\x1e?^\xbc\xc5X_\xb4#|\x99o\x14\x04\x9f\xf6\x04]\x05\x0f\xb6%-\xcdy\xe6B\xa97b\xfd:gS\xb0\x8c\xe5\\!\x82}\xa2\xdf\xed\xaa\xfe\xdc\xfbg\xf3\x9d\xb6N\xdf\x1d\xcb\xd6\xdf\xbc\xf5G\xe44\xec\x15i\xaca\xf3\xbe\x95\x16\xd0\x9e\xec\xd3\x7fw7\x8a\xf2<\xda\x9b\x1d%}\xe7|].?\xa7\xba\xe3\xbe\' \xbe\xbb\xfc\xc7}\xba\xc9\xba\x03t\x8c\x7f\x98.\xd5\xa4\xc2\x13\x18\x9f/\xce\x8e\xec\xb3xpW\xedq\xf7OEx\xdb\xcf\t\xaf}\xe1\xcf\xfc\xe9<\xe6\xb2s?\xe9\x86\x08\x08\x15$v\x8f\x81w\xa4\x15i\x98\'\x179\x8fe@3\x8b\xa5\xe5\xb4^\x86\xcc\xb2[q\xfd\xde\xd9\xd7\xd7\xdc\xe8\x82\x96?\xcao\xd5\xb1\xc4P*\xa9^sK\x9b\xefW\xb0Z\xf3\x9e\x98\x82\xfd>\r\x84oJ\xa2\xc0\xcdI\xb1\xbdo\xc2`?\xfdTL\x1a\x9dFy\x0f%\x8f\xe8\x93>E\x8b$V+\x8e\xb6lB|\x0eJ\x9a\xf0\xe5Ru}\xd3\xbd\xfd\x9f\xf2\xf3\x8f\xd5\xf2\xcf\x97\t\x93\xbah\xfeS,aS\xa5\x19<\x7fd\xc3/\xaf(\x8e\xe2 #\x00\t\xa5d\x8c\xbcV\x14\rC!\x1d\xc2\x10\x1c\xc5Q\x8ceH\x1c\'\xc4\xfb\x0b\xb7\x8b\x8f\xc5\xa8\xd8\xd7\x1ck\xe1\x13PT\xd4^\xaf"\xa3=\xf9\xca\x19\x99\x14B"R\xc7\x1f\x12\x9e\xab\xbe\xf6\xe7\x0e\xbeJ\x10\x18\x8c\xc04\x8eB \xc1\x00\x84QH\x0c\xd10J@HJ\xc1(\x96\xe0aL\xc6_\xd8\xbf\xffh\xf2\xaf<\xedwH\xf8an'
+>>>
+
+
+gg!
+>>> import zlib
+>>> zlib.decompress(out,wbits=-15)
+b'\x0f'
+
+
+>>> zlib.decompress(out[6:],wbits=-15)
+b'\x11\x00\x00\x00(\x00\x00\x00https://login.microsoftonline.com/common&\x00\x00\x00{268761a2-03f3-40df-8a8b-c3db24145b6b}O\x00\x00\x00ms-appx-web://Microsoft.AAD.BrokerPlugin/{268761a2-03f3-40df-8a8b-c3db24145b6b}\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x01\x01\xa2\x04\x00\x000.ASwAJ_ZSU8HnkECpoAvLxPHM1qJhhybzA99AiovD2yQUW2ssAGA.AgABAAAAAAD--DLA3VO7QrddgJg7WevrAgDs_wQA9P8uS_V4IQjtKCkpSJ6nPsKW2b2S4W3UEaNtNeT9Y-akkoHc-A6BZ86Cwvrl_PxAOaPANuF-BMyNd_QFvONJBrrmOgF77wS8XLislSEUwHsHepBTNSJT0HMofqL3VXdQ7nbUukSix02tv_Shy3aY1_xrecGbwdX4lWR2KmcyyLs5xMl6aLviKY47Zd__FCHawmoJX1Ez5MPkK3nKS8kxVRofX4s50HYjiFtAQJarxhpE_H-FHdWq8KY67v3kwEgufv-st2yrAm6LyE6Wtn0MkBltLqjPtsNve7n_IGGPOalXqlrMPNHiPGGuRdyoXy5Q8ES2Q50aNb9gBTDpJbFlLDa5o8JUrN1FEu127ee0kRFZMuUSPPtbXdt0VPxNwt8fQix2F1lKx6evfkVmFSoQSCSvNf6bmsxZER69dggquNyhql9TUofLJH3xA5GV7OOVEzOV3XW9sidrzkFCBipdfNQlgZCbtBY6PRcf0NwYbo1u2z4V7mhsH6dFQgBQCJ9d2AFDHA23rI_rIHMZiaCTlF7XlOZAKhbZs5p7uYqdOqT1_47ZDNOYNQhTjk0baKgm9VqbtYBgQ8OtS2U3ETv9SuPN7Sbli4XqR2C9C2OfUlJlUV_YymrnUCVU0YETalLPJ955mNjYNsN_ytugKHPqQRksIa5sSCHOr15-S5pxGPkAsC9WigcSehaNnjCp3b_0tlz_dDqk2I7u_CW7lfcS-0UP7kKiR_pdpzsmAqtE3HEcZniBVrr3nDEOfgyH5T8VGrFLUsSotGiPtfOmstSE4IRZcYZu7rJytPl6f0qlRuQkd2otFPfynGSH8pMOmAdl0EQZEO5xe-gX5k9GZWJuUzJwcXmNhU42eIPiEccUXZqCci-8gxkxzN89O7DjheZCeKL-Lr9vdTBPwydl8AapqI1JHbQg9_8g-aKY6jf--cb1OiPf7lvXCwp3Gu7x5ztfrTANvB1-ZwNjC5MVKdk8hsdfkHqqPRwrgf3OPCUNzzzVBC_ngt0SKnVU2zCZziMqoM6K_B2cKFWMRn2W8XGy36ozCtlxoAB717mhjKcBDgPnEc5yCnL4yVRmRCt-ft3uJZiD\x00\x00\x00\x00\x03\x00\x00\x00ngch\x01\x00\x00AQAAAAEAAAABAAAA0Iyd3wEV0RGMegDAT8KX6wEAAABe2vskul1ERI9+Rlm/yqjnAAAAAAIAAAAAABBmAAAAAQAAIAAAAIryl7Owan+xkQ2MjBjZ+Ux88VV9VuSJe+CZNHk/tmpCAAAAAA6AAAAAAgAAIAAAAI9nfpz2pAZzPU8neEj2O/crobRLFzCWMhYZIiaXyLdDMAAAALDILsgHSYINOF26K2dRq42+1oF90D7vHgcH29AvQMg9NkaAvyQcm+pRWtPlNEMghkAAAAA4dOJlGmwgQMuYW2wQuydPER+tr6ZPGFECudix+xErRjZeFdnN93DV37zb/9IbvGFlw53oBd6/rJedDkvlpqnp\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x01\x12\x00\x00\x00admin@ivanlef0u.fr$\x00\x00\x005352f627-e7c1-4090-a9a0-0bcbc4f1ccd6+\x00\x00\x00yFhvOlBN89Maj288boWWFAMjDlSsAe-1b7N5hG5gKZM\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00$\x00\x00\x0064010953-2d42-481c-9036-1e8034d5ac7c\x00\x00\x00\x00\x05\x00\x00\x00admin\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+>>>
+```
+
+
+
+
+
+
+
+
 
 
 
