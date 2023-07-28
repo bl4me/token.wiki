@@ -111,7 +111,7 @@ Most of the job is done by `C:\Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5
 
 Those requests are only emitted when I start an application like winword.exe or excel.exe. The process wants to get some access_token from a refresh_token but unfortunately this one is expired so it retries every time.
 
-I spent some time tracing winword.exe. The BackgroundTaskHost.exe is start right in this callstack:
+I spent some time tracing winword.exe. The BackgroundTaskHost.exe is started inside this trace, from the `windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent` function:
 
       00000033CECFEC58 00007FFA0CFA09EC 00007FFA0CFA7BFB 300  System windows.security.authentication.web.core.Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent+38B
       00000033CECFEF58 00007FFA0CF9E8D6 00007FFA0CFA09EC A0   System windows.security.authentication.web.core.private: long __cdecl Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::DoClientHeavyWork(void)+67C
@@ -136,5 +136,887 @@ I spent some time tracing winword.exe. The BackgroundTaskHost.exe is start right
       00000033CECFFDC8 0000000000000000 00007FFA2D32AA68      User   ntdll.RtlUserThreadStart+28
 
 
+
+Here is the code of `Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::DoWork` function:
+
+	__int64 __fastcall Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::DoWork(Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation *this)
+	{
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation *v1; // r15
+	  __int64 v2; // rdi
+	  __int64 v3; // rdx
+	  __int64 v4; // rcx
+	  int v5; // ebx
+	  char v6; // r13
+	  __int64 v7; // rbx
+	  __int64 v8; // rdi
+	  __int64 v9; // rsi
+	  void *v10; // rax
+	  __int64 v11; // rax
+	  char v12; // si
+	  const WCHAR *v13; // r8
+	  void *v14; // rdx
+	  wil::details *v15; // rbx
+	  char v16; // al
+	  char v17; // r14
+	  char v18; // r12
+	  const WCHAR *v19; // r9
+	  void *v20; // rdx
+	  wil::details *v21; // rbx
+	  wil::details *v22; // rsi
+	  char v23; // al
+	  char v24; // al
+	  void *v25; // rcx
+	  DWORD v26; // eax
+	  char v27; // al
+	  wil::details *v28; // rsi
+	  DWORD v29; // ebx
+	  void *v30; // rdx
+	  __int64 v31; // rcx
+	  char v32; // r12
+	  __int64 v33; // rdx
+	  __int64 v34; // r14
+	  signed int (__fastcall *v35)(__int64, _QWORD); // r13
+	  unsigned __int64 v36; // rbx
+	  void *v37; // rdx
+	  wil::details *v38; // rcx
+	  unsigned __int64 v39; // rax
+	  char *v40; // rcx
+	  signed int v42; // eax
+	  signed int v43; // eax
+	  DWORD v44; // er14
+	  void *v45; // rdx
+	  signed int v46; // eax
+	  void *v47; // rdx
+	  signed int v48; // eax
+	  signed int v49; // eax
+	  __int64 v50; // rbx
+	  signed int (__fastcall *v51)(__int64, __int64); // rsi
+	  __int64 v52; // rbx
+	  int v53; // eax
+	  __int64 v54; // rsi
+	  __int64 (__fastcall *v55)(__int64, struct HSTRING__ **); // rbx
+	  unsigned int v56; // eax
+	  __int64 v57; // rcx
+	  char *v58; // r8
+	  char *v59; // rcx
+	  int v60; // [rsp+20h] [rbp-E0h]
+	  __int64 *v61; // [rsp+28h] [rbp-D8h]
+	  int v62; // [rsp+40h] [rbp-C0h]
+	  int v63; // [rsp+44h] [rbp-BCh]
+	  char v64; // [rsp+48h] [rbp-B8h]
+	  __int64 v65; // [rsp+50h] [rbp-B0h]
+	  wil::details *v66; // [rsp+58h] [rbp-A8h]
+	  struct HSTRING__ *v67; // [rsp+60h] [rbp-A0h]
+	  struct HSTRING__ *v68; // [rsp+68h] [rbp-98h]
+	  ULONGLONG v69; // [rsp+70h] [rbp-90h]
+	  void *v70; // [rsp+78h] [rbp-88h]
+	  __int64 v71; // [rsp+80h] [rbp-80h]
+	  __int64 v72; // [rsp+88h] [rbp-78h]
+	  wil::details *v73; // [rsp+90h] [rbp-70h]
+	  __int64 v74; // [rsp+98h] [rbp-68h]
+	  ULONGLONG v75; // [rsp+A0h] [rbp-60h]
+	  char v76; // [rsp+A8h] [rbp-58h]
+	  __int128 v77; // [rsp+B0h] [rbp-50h]
+	  __int128 v78; // [rsp+C0h] [rbp-40h]
+	  char v79; // [rsp+D0h] [rbp-30h]
+	  __int128 v80; // [rsp+D8h] [rbp-28h]
+	  __int128 v81; // [rsp+E8h] [rbp-18h]
+	  __int64 v82; // [rsp+F8h] [rbp-8h]
+	  __int64 v83; // [rsp+118h] [rbp+18h]
+	  int *v84; // [rsp+138h] [rbp+38h]
+	  __int64 v85; // [rsp+140h] [rbp+40h]
+	  wil::details::in1diag3 *retaddr; // [rsp+178h] [rbp+78h]
+
+	  v1 = this;
+	  v63 = 0;
+	  v2 = 0i64;
+	  v71 = 0i64;
+	  v69 = GetTickCount64();
+	  *(_QWORD *)&v80 = &v75;
+	  *((_QWORD *)&v80 + 1) = v1;
+	  *(_QWORD *)&v81 = &v63;
+	  *((_QWORD *)&v81 + 1) = &v69;
+	  v77 = v80;
+	  v78 = v81;
+	  v79 = 1;
+	  v4 = *((_QWORD *)v1 + 1);
+	  if ( v4 )
+	  {
+		*((_QWORD *)v1 + 1) = 0i64;
+		(*(void (__fastcall **)(__int64, __int64))(*(_QWORD *)v4 + 16i64))(v4, v3);
+	  }
+	  v5 = Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::UpdateRequestWithAccountControlWebAccount(v1);
+	  v63 = v5;
+	  if ( v5 < 0 )
+		goto LABEL_115;
+	  v5 = Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::ApplyConnectedAccountLogic(v1);
+	  v63 = v5;
+	  if ( v5 < 0 )
+		goto LABEL_115;
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryExtension(v1, 0i64);
+	  v5 = Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::ValidateProviderAndAccountsMatch(v1);
+	  v63 = v5;
+	  if ( v5 < 0 )
+		goto LABEL_115;
+	  if ( *((_BYTE *)v1 + 90) || *((_BYTE *)v1 + 40) )
+	  {
+		v6 = 1;
+		goto LABEL_18;
+	  }
+	  v6 = 0;
+	  v7 = *((_QWORD *)v1 + 7);
+	  v8 = *((_QWORD *)v1 + 3);
+	  v9 = *((_QWORD *)v1 + 2);
+	  v10 = operator new(0x38ui64);
+	  v70 = v10;
+	  v11 = WebRequestSemaphore::WebRequestSemaphore(v10, v9, v8, v7);
+	  v2 = v11;
+	  v71 = v11;
+	  v12 = 0;
+	  v13 = (const WCHAR *)(v11 + 8);
+	  if ( *(_QWORD *)(v11 + 24) )
+	  {
+		if ( *(_QWORD *)(v11 + 32) >= 8ui64 )
+		  v13 = *(const WCHAR **)v13;
+		v15 = (wil::details *)OpenSemaphoreW(0x100002u, 0, v13);
+		v66 = v15;
+		if ( v15 )
+		{
+		  wil::unique_any_t<wil::semaphore_t<wil::details::unique_storage<wil::details::resource_policy<void *,void (*)(void *),&void wil::details::CloseHandle(void *),wistd::integral_constant<unsigned __int64,0>,void *,void *,0,std::nullptr_t>>,wil::err_exception_policy>>::swap(
+			v2 + 40,
+			&v66);
+		  v12 = 1;
+		  v15 = v66;
+		  if ( v66 )
+		  {
+			v16 = 1;
+			goto LABEL_14;
+		  }
+		}
+		else if ( (unsigned int)dword_18010A000 > 3 )
+		{
+		  v42 = GetLastError();
+		  if ( v42 > 0 )
+			v42 = (unsigned __int16)v42 | 0x80070000;
+		  v62 = v42;
+		  v84 = &v62;
+		  v85 = 4i64;
+		  v61 = &v83;
+		  v60 = 3;
+		  tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800EE3EB, 0i64);
+		}
+		v16 = 0;
+	LABEL_14:
+		if ( v16 )
+		  wil::details::CloseHandle(v15, v14);
+		if ( v12 )
+		  WebRequestSemaphore::Wait((WebRequestSemaphore *)v2);
+	  }
+	LABEL_18:
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryCache(v1);
+	  if ( v6 )
+		goto LABEL_40;
+	  if ( *(_BYTE *)(v2 + 48) )
+		goto LABEL_40;
+	  v17 = 0;
+	  v18 = 0;
+	  v19 = (const WCHAR *)(v2 + 8);
+	  if ( !*(_QWORD *)(v2 + 24) )
+		goto LABEL_40;
+	  if ( *(_QWORD *)(v2 + 32) >= 8ui64 )
+		v19 = *(const WCHAR **)v19;
+	  v21 = (wil::details *)CreateSemaphoreW(0i64, 1, 1, v19);
+	  if ( !v21 )
+	  {
+		if ( (unsigned int)dword_18010A000 > 3 )
+		{
+		  v43 = GetLastError();
+		  if ( v43 > 0 )
+			v43 = (unsigned __int16)v43 | 0x80070000;
+		  v62 = v43;
+		  v84 = &v62;
+		  v85 = 4i64;
+		  v61 = &v83;
+		  v60 = 3;
+		  tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800EE420, 0i64);
+		}
+		goto LABEL_31;
+	  }
+	  v22 = *(wil::details **)(v2 + 40);
+	  *(_QWORD *)(v2 + 40) = 0i64;
+	  if ( (char *)(v2 + 40) == &v76 )
+	  {
+		v23 = 1;
+	  }
+	  else
+	  {
+		*(_QWORD *)(v2 + 40) = v21;
+		v21 = 0i64;
+		v23 = 0;
+	  }
+	  if ( v23 )
+	  {
+		v44 = GetLastError();
+		wil::details::CloseHandle(v21, v45);
+		SetLastError(v44);
+	  }
+	  v21 = v22;
+	  v17 = 1;
+	  if ( GetLastError() == 183 )
+		v18 = 1;
+	  if ( !v22 )
+	  {
+	LABEL_31:
+		v24 = 0;
+		goto LABEL_32;
+	  }
+	  v24 = 1;
+	LABEL_32:
+	  if ( v24 )
+		wil::details::CloseHandle(v21, v20);
+	  if ( v17 )
+	  {
+		v25 = *(void **)(v2 + 40);
+		if ( !v25 )
+		  goto LABEL_38;
+		v26 = WaitForSingleObject(v25, *(_DWORD *)v2);
+		if ( v26 )
+		{
+		  if ( v26 == 258 )
+		  {
+			if ( (unsigned int)dword_18010A000 <= 3 )
+			  goto LABEL_38;
+			v62 = *(_DWORD *)v2;
+			v84 = &v62;
+			v85 = 4i64;
+			v61 = &v83;
+			v60 = 3;
+			v47 = &unk_1800EE457;
+		  }
+		  else
+		  {
+			if ( v26 != -1 || (unsigned int)dword_18010A000 <= 3 )
+			{
+	LABEL_38:
+			  if ( v18 )
+				Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryCache(v1);
+			  goto LABEL_40;
+			}
+			v46 = GetLastError();
+			if ( v46 > 0 )
+			  v46 = (unsigned __int16)v46 | 0x80070000;
+			v62 = v46;
+			v84 = &v62;
+			v85 = 4i64;
+			v61 = &v83;
+			v60 = 3;
+			v47 = &unk_1800EE372;
+		  }
+		}
+		else
+		{
+		  *(_BYTE *)(v2 + 48) = 1;
+		  if ( (unsigned int)dword_18010A000 <= 5 )
+			goto LABEL_38;
+		  v61 = &v83;
+		  v60 = 2;
+		  v47 = &unk_1800EE49C;
+		}
+		tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (_DWORD)v47, 0i64);
+		goto LABEL_38;
+	  }
+	LABEL_40:
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryExtension(v1, 1i64);
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent(v1);
+	  if ( !v6 )
+	  {
+		v27 = *(_BYTE *)(v2 + 48);
+		if ( v27 )
+		{
+		  if ( ReleaseSemaphore(*(HANDLE *)(v2 + 40), 1, 0i64) )
+		  {
+			*(_BYTE *)(v2 + 48) = 0;
+			v27 = 0;
+		  }
+		  else
+		  {
+			if ( (unsigned int)dword_18010A000 > 3 )
+			{
+			  v48 = GetLastError();
+			  if ( v48 > 0 )
+				v48 = (unsigned __int16)v48 | 0x80070000;
+			  v62 = v48;
+			  v84 = &v62;
+			  v85 = 4i64;
+			  v61 = &v83;
+			  v60 = 3;
+			  tlgWriteTransfer_EventWriteTransfer(
+				(unsigned __int64)&dword_18010A000,
+				(unsigned __int64)&unk_1800EE339,
+				0i64);
+			}
+			v27 = *(_BYTE *)(v2 + 48);
+		  }
+		}
+		if ( v27 )
+		{
+		  if ( ReleaseSemaphore(*(HANDLE *)(v2 + 40), 1, 0i64) )
+		  {
+			*(_BYTE *)(v2 + 48) = 0;
+		  }
+		  else if ( (unsigned int)dword_18010A000 > 3 )
+		  {
+			v49 = GetLastError();
+			if ( v49 > 0 )
+			  v49 = (unsigned __int16)v49 | 0x80070000;
+			v62 = v49;
+			v84 = &v62;
+			v85 = 4i64;
+			v61 = &v83;
+			v60 = 3;
+			tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800EE339, 0i64);
+		  }
+		}
+		v28 = *(wil::details **)(v2 + 40);
+		if ( v28 != 0i64 )
+		{
+		  v29 = GetLastError();
+		  wil::details::CloseHandle(v28, v30);
+		  SetLastError(v29);
+		}
+		*(_QWORD *)(v2 + 40) = 0i64;
+		*(_BYTE *)(v2 + 48) = 0;
+	  }
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryUi(v1);
+	  if ( *((_QWORD *)v1 + 1) )
+	  {
+		v31 = *((_QWORD *)v1 + 2);
+		v32 = 0;
+		if ( v31 )
+		{
+		  v65 = 0i64;
+		  (*(void (__fastcall **)(__int64, __int64 *))(*(_QWORD *)v31 + 80i64))(v31, &v65);
+		  v64 = 0;
+		  v34 = v65;
+		  if ( v65 )
+		  {
+			v35 = *(signed int (__fastcall **)(__int64, _QWORD))(*(_QWORD *)v65 + 64i64);
+			v36 = -1i64;
+			do
+			  ++v36;
+			while ( aTelemetry[v36] );
+			if ( v36 > 0xFFFFFFFF )
+			{
+			  LODWORD(v36) = -1;
+			  RaiseException(0xC000000D, 1u, 0, 0i64);
+			}
+			WindowsCreateStringReference(L"telemetry", (unsigned int)v36, (char *)&v80 + 8, &v80, v60, v61);
+			if ( v35(v34, v80) >= 0 )
+			{
+			  if ( v64 )
+			  {
+				v50 = v65;
+				v51 = *(signed int (__fastcall **)(__int64, __int64))(*(_QWORD *)v65 + 48i64);
+				Windows::Internal::StringReference::_ConstructorHelper(
+				  (Windows::Internal::StringReference *)&v82,
+				  L"telemetry");
+				if ( v51(v50, v82) >= 0 )
+				{
+				  v66 = 0i64;
+				  Windows::Internal::String::Initialize((Windows::Internal::String *)&v66, &v67);
+				  Windows::Internal::StringReference::_ConstructorHelper(
+					(Windows::Internal::StringReference *)&v83,
+					L"MATS");
+				  v62 = 0;
+				  v52 = (__int64)v66;
+				  WindowsCompareStringOrdinal(v83, v66, &v62);
+				  v32 = 0;
+				  if ( !v62 )
+					v32 = 1;
+				  if ( v52 )
+					WindowsDeleteString(v52);
+				}
+			  }
+			}
+			v34 = v65;
+		  }
+		  if ( v34 )
+		  {
+			v65 = 0i64;
+			(*(void (__fastcall **)(__int64, __int64))(*(_QWORD *)v34 + 16i64))(v34, v33);
+		  }
+		  if ( v32 )
+		  {
+			v53 = AddGtsResultToMatsTelemetry(
+					*((struct Windows::Security::Authentication::Web::Core::IWebTokenRequestResult **)v1 + 1),
+					(Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation *)((char *)v1 + 176),
+					*((_BYTE *)v1 + 208));
+			v63 = v53;
+			if ( v53 < 0 )
+			{
+			  if ( (unsigned int)dword_18010A000 > 4 )
+			  {
+				v62 = v53;
+				v84 = &v62;
+				v85 = 4i64;
+				v60 = 3;
+				tlgWriteTransfer_EventWriteTransfer(
+				  (unsigned __int64)&dword_18010A000,
+				  (unsigned __int64)&unk_1800ECF8B,
+				  0i64);
+			  }
+			  v63 = 0;
+			}
+		  }
+		}
+	  }
+	  v5 = Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::ApplyAccountSwitchStatus(v1);
+	  v63 = v5;
+	  if ( v5 >= 0 )
+	  {
+		Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::WriteTokenResponseCache(v1);
+		v5 = *((_DWORD *)v1 + 16);
+		v63 = v5;
+		if ( v5 >= 0 )
+		{
+		  TraceResult(*((struct Windows::Security::Authentication::Web::Core::IWebTokenRequestResult **)v1 + 1));
+		  v5 = v63;
+		  goto LABEL_64;
+		}
+	  }
+	LABEL_115:
+	  if ( v5 != -2147024809 )
+	  {
+		if ( (unsigned int)dword_18010A000 > 5 )
+		{
+		  v62 = v5;
+		  v84 = &v62;
+		  v85 = 4i64;
+		  v60 = 3;
+		  tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800ECF4C, 0i64);
+		  v5 = v63;
+		}
+		v66 = 0i64;
+		v68 = 0i64;
+		v62 = v5;
+		Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v66);
+		if ( (signed int)Microsoft::WRL::Details::MakeAndInitialize<Windows::Security::Authentication::Web::Core::CWebProviderError,Windows::Security::Authentication::Web::Core::IWebProviderError,unsigned long &,HSTRING__ * &>(
+						   &v66,
+						   &v62,
+						   &v68) >= 0 )
+		{
+		  v67 = 0i64;
+		  v54 = *((_QWORD *)v1 + 2);
+		  if ( v54 )
+		  {
+			v55 = *(__int64 (__fastcall **)(__int64, struct HSTRING__ **))(*(_QWORD *)v54 + 48i64);
+			Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v67);
+			v56 = v55(v54, &v67);
+			if ( (v56 & 0x80000000) != 0 )
+			  wil::details::in1diag3::_Log_Hr(
+				retaddr,
+				(void *)0x970,
+				(unsigned __int64)"onecore\\ds\\security\\tokenbroker\\api\\lib\\webtokenrequestresultoperation.cpp",
+				(const char *)v56,
+				v60);
+		  }
+		  v65 = 0i64;
+		  v68 = v67;
+		  v72 = 0i64;
+		  v73 = v66;
+		  v74 = 0i64;
+		  v62 = 5;
+		  v70 = 0i64;
+		  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v65);
+		  if ( (signed int)Microsoft::WRL::Details::MakeAndInitialize<Windows::Security::Authentication::Web::Core::CWebTokenRequestResult,Windows::Security::Authentication::Web::Core::IWebTokenRequestResult,std::nullptr_t,enum  Windows::Security::Authentication::Web::Core::WebTokenRequestStatus,std::nullptr_t,Windows::Security::Authentication::Web::Core::IWebProviderError *,std::nullptr_t,Windows::Security::Credentials::IWebAccountProvider *>(
+							 (__int64)&v65,
+							 (__int64)&v70,
+							 (__int64)&v62) >= 0 )
+		  {
+			v57 = *((_QWORD *)v1 + 1);
+			*((_QWORD *)v1 + 1) = v65;
+			v65 = v57;
+			v5 = 0;
+		  }
+		  else
+		  {
+			v5 = v63;
+		  }
+		  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v65);
+		  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v67);
+		}
+		else
+		{
+		  v5 = v63;
+		}
+		Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v66);
+	  }
+	LABEL_64:
+	  v75 = GetTickCount64();
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::RecordResultAndCallerIdentity(
+		v1,
+		v63,
+		v75 - v69);
+	  if ( v2 )
+	  {
+		v38 = *(wil::details **)(v2 + 40);
+		if ( v38 != 0i64 )
+		  wil::details::CloseHandle(v38, v37);
+		v39 = *(_QWORD *)(v2 + 32);
+		if ( v39 >= 8 )
+		{
+		  v40 = *(char **)(v2 + 8);
+		  if ( 2 * v39 + 2 >= 0x1000 )
+		  {
+			v58 = (char *)*((_QWORD *)v40 - 1);
+			v59 = (char *)(v40 - v58);
+			if ( (unsigned __int64)(v59 - 8) > 0x1F )
+			{
+			  _o__invalid_parameter_noinfo_noreturn(v59, 2 * v39 + 41);
+			  JUMPOUT(*(_QWORD *)&byte_18002B89C);
+			}
+			v40 = v58;
+		  }
+		  operator delete(v40);
+		}
+		*(_QWORD *)(v2 + 24) = 0i64;
+		*(_QWORD *)(v2 + 32) = 7i64;
+		*(_WORD *)(v2 + 8) = 0;
+		operator delete((void *)v2);
+	  }
+	  return (unsigned int)v5;
+	}
+
+
+It can be sum up with these calls (to be clear the module is `C:\Windows\SystemApps\Microsoft.AAD.BrokerPlugin_cw5n1h2txyewy\AAD.core.dll`):
+1. Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryCache
+1. indows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryExtension
+1. Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent
+1. Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TryUi
+1. Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::WriteTokenResponseCache
+
+Basically find and access_token from one the possible location where they are stored and then write it down in the cache.
+
+Ok but what if we need to get a access_token from a refresh_token in an active way. From my understanding it's the `Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent` function job. It will ask a third party helper to retrieve this access_token.
+
+
+The TrySilent code:
+
+	void __fastcall Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::TrySilent(Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation *this)
+	{
+	  Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation *v1; // rsi
+	  unsigned int v2; // eax
+	  void *v3; // rdx
+	  char v4; // cl
+	  char v5; // bl
+	  int v6; // ecx
+	  __int64 v7; // rdi
+	  __int64 (__fastcall *v8)(__int64, int *); // rbx
+	  signed int v9; // ebx
+	  int v10; // eax
+	  struct IUnknown *v11; // rdx
+	  struct Windows::Foundation::Collections::IPropertySet *v12; // r15
+	  void **v13; // r9
+	  int v14; // eax
+	  __int64 v15; // rdi
+	  __int64 (__fastcall *v16)(__int64, int *); // rbx
+	  signed int v17; // eax
+	  unsigned int v18; // er12
+	  __int64 v19; // rbx
+	  __int64 (__fastcall *v20)(__int64, _QWORD); // rdi
+	  __int64 *v21; // [rsp+20h] [rbp-89h]
+	  int v22; // [rsp+64h] [rbp-45h]
+	  int v23[2]; // [rsp+68h] [rbp-41h]
+	  __int64 v24; // [rsp+70h] [rbp-39h]
+	  unsigned int v25[2]; // [rsp+78h] [rbp-31h]
+	  struct Windows::Foundation::Collections::IPropertySet *v26; // [rsp+80h] [rbp-29h]
+	  __int64 v27; // [rsp+88h] [rbp-21h]
+	  __int64 v28; // [rsp+90h] [rbp-19h]
+	  __int64 v29; // [rsp+98h] [rbp-11h]
+	  __int128 v30; // [rsp+A0h] [rbp-9h]
+	  __int128 v31; // [rsp+B0h] [rbp+7h]
+	  int *v32; // [rsp+C0h] [rbp+17h]
+	  __int64 v33; // [rsp+C8h] [rbp+1Fh]
+	  wil::details::in1diag3 *retaddr; // [rsp+108h] [rbp+5Fh]
+
+	  v1 = this;
+	  v2 = dword_18010A000;
+	  if ( (unsigned int)dword_18010A000 > 4 )
+	  {
+		LODWORD(v21) = 2;
+		tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800ED4A7, 0i64);
+		v2 = dword_18010A000;
+	  }
+	  if ( *((_QWORD *)v1 + 1) )
+	  {
+		if ( v2 <= 5 )
+		  return;
+		v3 = &unk_1800ED364;
+		goto LABEL_7;
+	  }
+	  if ( *((_DWORD *)v1 + 16) >= 0 )
+	  {
+		v4 = *((_BYTE *)v1 + 40);
+		if ( *((_BYTE *)v1 + 32) )
+		{
+		  if ( !v4
+			|| (v5 = 1,
+				Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::IsAccountHintsPresent(v1)) )
+		  {
+			v5 = 0;
+		  }
+		  if ( DisableBgInRequestTokenEnabled() || *((_BYTE *)v1 + 90) || v5 )
+			return;
+	LABEL_36:
+		  v2 = dword_18010A000;
+	LABEL_37:
+		  if ( v2 > 4 )
+		  {
+			LODWORD(v21) = 2;
+			tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800ED2CF, 0i64);
+		  }
+		  v26 = 0i64;
+		  v10 = Windows::Internal::Security::Authentication::TokenBroker::SerializeWebTokenRequsetResultOperationParamsToValueSet(
+				  *((_QWORD *)v1 + 2),
+				  *((_QWORD *)v1 + 3),
+				  &v26);
+		  v9 = v10;
+		  v12 = v26;
+		  if ( v10 >= 0 )
+		  {
+			v9 = Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::InitializeTokenBrokerInternal(v1);
+			if ( v9 >= 0 )
+			{
+			  *(_QWORD *)v25 = 0i64;
+			  if ( !*((_BYTE *)v1 + 94) )
+			  {
+				v14 = Windows::Internal::Security::Authentication::TokenBroker::DuplicateCurrentProcessHandleForServerProcess(
+						*((Windows::Internal::Security::Authentication::TokenBroker **)v1 + 9),
+						v11,
+						(unsigned __int64)v25,
+						v13);
+				if ( (unsigned int)dword_18010A000 > 5 )
+				{
+				  v27 = *(_QWORD *)v25;
+				  v22 = v14;
+				  v21 = (__int64 *)&v22;
+				  _tlgWriteTemplate<long (_tlgProvider_t const *,void const *,_GUID const *,_GUID const *,unsigned int,_EVENT_DATA_DESCRIPTOR *),&long _tlgWriteTransfer_EventWriteTransfer(_tlgProvider_t const *,void const *,_GUID const *,_GUID const *,unsigned int,_EVENT_DATA_DESCRIPTOR *),_GUID const *,_GUID const *>::Write<_tlgWrapperByVal<4>,_tlgWrapperByVal<8>>(
+					*(__int64 *)v25,
+					(__int64)&unk_1800ED229);
+				}
+			  }
+			  *(_QWORD *)v23 = 0i64;
+			  v15 = *((_QWORD *)v1 + 2);
+			  v16 = *(__int64 (__fastcall **)(__int64, int *))(*(_QWORD *)v15 + 48i64);
+			  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(v23);
+			  v9 = v16(v15, v23);
+			  if ( v9 >= 0 )
+			  {
+				_mm_storeu_si128((__m128i *)&v30, (__m128i)0i64);
+				_mm_storeu_si128((__m128i *)&v31, (__m128i)0i64);
+				LODWORD(v32) = 0;
+				BYTE4(v32) = 1;
+				v9 = Windows::Internal::Security::CPropertiesSerializer::InitializeFromPropertySet(
+					   (Windows::Internal::Security::CPropertiesSerializer *)&v30,
+					   v12);
+				if ( v9 >= 0 )
+				{
+				  v17 = Windows::Internal::Security::CPropertiesSerializer::Serialize((Windows::Internal::Security::CPropertiesSerializer *)&v30);
+				  v9 = v17;
+				  v18 = v17 < 0 ? v22 : (_DWORD)v32;
+				  if ( v17 >= 0 )
+				  {
+					v24 = 0i64;
+					Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v24);
+					v9 = Windows::Internal::Security::Authentication::TokenBroker::ConvertAndSetProxyT<Windows::Internal::Security::Authentication::Web::ITokenBrokerInternalStatics8>(
+						   *((_QWORD *)v1 + 9),
+						   &v24);
+					if ( v9 >= 0 )
+					{
+					  v19 = v24;
+					  v20 = *(__int64 (__fastcall **)(__int64, _QWORD))(*(_QWORD *)v24 + 48i64);
+					  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease((char *)v1 + 8);
+					  LODWORD(v21) = v23[0];
+					  v9 = v20(v19, v18);
+					  if ( v9 >= 0 )
+					  {
+						*((_BYTE *)v1 + 128) = 0;
+						*((_BYTE *)v1 + 91) = 1;
+					  }
+					}
+					Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v24);
+				  }
+				}
+				Windows::Internal::Security::CPropertiesSerializer::~CPropertiesSerializer((Windows::Internal::Security::CPropertiesSerializer *)&v30);
+			  }
+			  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(v23);
+			}
+		  }
+		  else if ( (unsigned int)dword_18010A000 > 2 )
+		  {
+			v22 = v10;
+			v32 = &v22;
+			v33 = 4i64;
+			LODWORD(v21) = 3;
+			tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800ED27A, 0i64);
+		  }
+		  if ( v12 )
+		  {
+			v26 = 0i64;
+			(*(void (__fastcall **)(struct Windows::Foundation::Collections::IPropertySet *, struct IUnknown *))(*(_QWORD *)v12 + 16i64))(
+			  v12,
+			  v11);
+		  }
+		  if ( v9 >= 0 )
+			goto LABEL_62;
+		  goto LABEL_61;
+		}
+		if ( v4 )
+		{
+		  if ( !Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::IsAccountHintsPresent(v1) )
+		  {
+			if ( (unsigned int)dword_18010A000 > 3 && (unsigned __int8)tlgKeywordOn(&dword_18010A000, 0x400000000000i64) )
+			{
+			  LODWORD(v21) = 2;
+			  tlgWriteTransfer_EventWriteTransfer(v6, (unsigned __int64)&unk_1800ED3F4, 0i64);
+			}
+			*(_QWORD *)v23 = 0i64;
+			v7 = *((_QWORD *)v1 + 2);
+			v8 = *(__int64 (__fastcall **)(__int64, int *))(*(_QWORD *)v7 + 48i64);
+			Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(v23);
+			v9 = v8(v7, v23);
+			if ( v9 >= 0 )
+			{
+			  v24 = 0i64;
+			  v26 = *(struct Windows::Foundation::Collections::IPropertySet **)v23;
+			  *(_QWORD *)v25 = 0i64;
+			  v28 = 0i64;
+			  v29 = 0i64;
+			  v22 = 3;
+			  v27 = 0i64;
+			  v21 = &v28;
+			  v9 = Microsoft::WRL::Details::MakeAndInitialize<Windows::Security::Authentication::Web::Core::CWebTokenRequestResult,Windows::Security::Authentication::Web::Core::CWebTokenRequestResult,std::nullptr_t,enum  Windows::Security::Authentication::Web::Core::WebTokenRequestStatus,std::nullptr_t,std::nullptr_t,std::nullptr_t,Windows::Security::Credentials::IWebAccountProvider *>(
+					 &v24,
+					 &v27,
+					 &v22,
+					 &v29);
+			  if ( v9 >= 0 )
+			  {
+				v9 = Microsoft::WRL::ComPtr<Windows::Security::Authentication::Web::Core::CWebTokenRequestResult>::As<Windows::Security::Authentication::Web::Core::IWebTokenRequestResult>(
+					   &v24,
+					   (char *)v1 + 8);
+				if ( v9 >= 0 )
+				{
+				  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v24);
+				  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(v23);
+				  return;
+				}
+			  }
+			  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v24);
+			}
+			Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(v23);
+	LABEL_35:
+			if ( v9 < 0 )
+			{
+	LABEL_61:
+			  wil::details::in1diag3::_Log_Hr(
+				retaddr,
+				(void *)0x760,
+				(unsigned __int64)"onecore\\ds\\security\\tokenbroker\\api\\lib\\webtokenrequestresultoperation.cpp",
+				(const char *)(unsigned int)v9,
+				(int)v21);
+	LABEL_62:
+			  *((_DWORD *)v1 + 16) = v9;
+			  return;
+			}
+			goto LABEL_36;
+		  }
+		  v2 = dword_18010A000;
+		}
+		if ( !*((_BYTE *)v1 + 90) )
+		  goto LABEL_37;
+		if ( v2 > 2 )
+		{
+		  LODWORD(v21) = 2;
+		  tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (unsigned __int64)&unk_1800ED3AA, 0i64);
+		}
+		v9 = -2147024809;
+		TryOriginateError(-2147024809, 0x3F3u);
+		goto LABEL_35;
+	  }
+	  if ( v2 > 3 )
+	  {
+		v22 = *((_DWORD *)v1 + 16);
+		v32 = &v22;
+		v33 = 4i64;
+		v3 = &unk_1800ED316;
+	LABEL_7:
+		tlgWriteTransfer_EventWriteTransfer((unsigned __int64)&dword_18010A000, (_DWORD)v3, 0i64);
+	  }
+	}
+
+
+`Windows::Security::Authentication::Web::Core::CWebTokenRequestResultOperation::InitializeTokenBrokerInternal` is calling `Windows::Internal::Security::Authentication::TokenBroker::CreateTokenBrokerInternalStatics`
+
+	__int64 __fastcall Windows::Internal::Security::Authentication::TokenBroker::CreateTokenBrokerInternalStatics(Windows::Internal::Security::Authentication::TokenBroker *this, struct Windows::Internal::Security::Authentication::Web::ITokenBrokerInternalStatics **a2)
+	{
+	  Windows::Internal::Security::Authentication::TokenBroker *v2; // rdi
+	  __int64 v4; // rbx
+	  struct IUnknown *v5; // rdx
+	  int v6; // ebx
+	  int v7; // eax
+	  Windows::Internal::Security::Authentication::TokenBroker *v8; // rcx
+	  Windows::Internal::Security::Authentication::TokenBroker *v9; // [rsp+20h] [rbp-50h]
+	  int v10; // [rsp+28h] [rbp-48h]
+	  int *v11; // [rsp+30h] [rbp-40h]
+	  char v12; // [rsp+38h] [rbp-38h]
+	  __int64 v13; // [rsp+40h] [rbp-30h]
+	  wil::details::in1diag3 *retaddr; // [rsp+78h] [rbp+8h]
+
+	  v10 = 0;
+	  v2 = this;
+	  if ( !this )
+		return 2147942487i64;
+	  v9 = 0i64;
+	  v11 = &v10;
+	  Windows::Internal::StringReference::StringReference(
+		(Windows::Internal::StringReference *)&v13,
+		(const unsigned __int16 (*)[65])L"Windows.Internal.Security.Authentication.Web.TokenBrokerInternal");
+	  v4 = v13;
+	  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v9);
+	  v6 = RoGetActivationFactory(v4, &GUID_07650a66_66ea_489d_aa90_0dabc75f3567, &v9);
+	  if ( v6 >= 0 )
+	  {
+		v7 = Windows::Internal::Security::Authentication::TokenBroker::SetInterfaceSecurity(v9, v5);
+		v10 = v7;
+		v6 = v7;
+		if ( v7 >= 0 )
+		{
+		  v8 = v9;
+		  v9 = 0i64;
+		  *(_QWORD *)v2 = v8;
+		}
+		else
+		{
+		  wil::details::in1diag3::Return_Hr(
+			retaddr,
+			(void *)0x169,
+			(unsigned __int64)"onecore\\ds\\security\\tokenbroker\\inc\\tbint.h",
+			(const char *)(unsigned int)v7,
+			(int)v9);
+		}
+	  }
+	  Microsoft::WRL::ComPtr<Windows::Foundation::Collections::IIterator<Windows::Security::Credentials::WebAccount *>>::InternalRelease(&v9);
+	  v12 = 0;
+	  _lambda_03e79a9a6666a266fcbb7c15b32b9681_::operator()(&v11);
+	  return (unsigned int)v6;
+	}
+
+
+
+
+
 # Windbg preview bundle
+
+Just download this
 `https://windbg.download.prss.microsoft.com/dbazure/prod/1-2306-12001-0/windbg.msixbundle`
